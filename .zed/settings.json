@@ -1,0 +1,13 @@
+{
+  "lsp": {
+    "clangd": {
+      "binary": {
+        "arguments": [
+          "--background-index",
+          "--header-insertion=never",
+          "--query-driver=D:/software_config/esp-idf/tools/riscv32-esp-elf/**/riscv32-esp-elf-gcc.exe,D:/software_config/esp-idf/tools/riscv32-esp-elf/**/riscv32-esp-elf-g++.exe"
+        ]
+      }
+    }
+  }
+}

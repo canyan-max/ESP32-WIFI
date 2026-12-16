@@ -1,0 +1,3 @@
+idf_component_register(SRCS "softap_main.c" "uart_bridge.c" "ap_config.c"
+                       PRIV_REQUIRES esp_driver_uart esp_event esp_netif esp_wifi lwip nvs_flash
+                       INCLUDE_DIRS "")

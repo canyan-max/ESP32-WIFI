@@ -1,0 +1,7 @@
+/build/
+/sdkconfig
+/sdkconfig.old
+/managed_components/
+/.cache/
+/open_path.txt
+/.agents/skills/c-code-style/clang-format.exe
