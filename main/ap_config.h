@@ -25,6 +25,7 @@ extern "C" {
 #define AP_CONFIG_SSID_MAX_BYTES (32U)
 #define AP_CONFIG_PASSWORD_MAX_BYTES (63U)
 #define AP_CONFIG_COMMAND_PREFIX "AT+APCFG"
+#define AP_CONFIG_RESET_COMMAND "AT+RESET"
 #define AP_CONFIG_COMMAND_SIZE (128U)
 
 /* typedef --------------------------------------------------------------------------------------*/

@@ -17,9 +17,9 @@
 #include "ap_config.h"
 /* define ---------------------------------------------------------------------------------------*/
 
-#define AP_DEFAULT_SSID "ESP32-C3-Test"
+#define AP_DEFAULT_SSID "VoiceBox-Wifi"
 #define AP_DEFAULT_PASSWORD "123456789"
-#define AP_NVS_NAMESPACE "hotspot"
+#define AP_USER_SETTINGS_NAMESPACE "hotspot" /* Keep existing NVS data compatible. */
 #define AP_NVS_KEY "config_v1"
 #define AP_SET_PREFIX AP_CONFIG_COMMAND_PREFIX "=\""
 #define AP_QUERY_COMMAND AP_CONFIG_COMMAND_PREFIX "?"
@@ -96,10 +96,23 @@ static esp_err_t save_config(const ap_config_t *p_config) {
     }
 
     nvs_handle_t handle = 0;
-    esp_err_t    status = nvs_open(AP_NVS_NAMESPACE, NVS_READWRITE, &handle);
+    esp_err_t    status = nvs_open(AP_USER_SETTINGS_NAMESPACE, NVS_READWRITE, &handle);
     if (ESP_OK == status) {
         /* Save the credentials together so a boot cannot mix different updates. */
         status = nvs_set_blob(handle, AP_NVS_KEY, p_config, sizeof(*p_config));
+        if (ESP_OK == status) {
+            status = nvs_commit(handle);
+        }
+        nvs_close(handle);
+    }
+    return status;
+}
+
+static esp_err_t reset_user_settings(void) {
+    nvs_handle_t handle = 0;
+    esp_err_t    status = nvs_open(AP_USER_SETTINGS_NAMESPACE, NVS_READWRITE, &handle);
+    if (ESP_OK == status) {
+        status = nvs_erase_all(handle);
         if (ESP_OK == status) {
             status = nvs_commit(handle);
         }
@@ -116,7 +129,7 @@ esp_err_t ap_config_load(ap_config_t *p_config) {
     }
 
     nvs_handle_t handle = 0;
-    esp_err_t    status = nvs_open(AP_NVS_NAMESPACE, NVS_READONLY, &handle);
+    esp_err_t    status = nvs_open(AP_USER_SETTINGS_NAMESPACE, NVS_READONLY, &handle);
     if (ESP_OK == status) {
         size_t size = sizeof(*p_config);
         status      = nvs_get_blob(handle, AP_NVS_KEY, p_config, &size);
@@ -139,7 +152,8 @@ bool ap_config_handle_command(const char *p_line, ap_config_reply_fn pf_reply) {
     }
 
     bool query = (0 == strcmp(p_line, AP_QUERY_COMMAND));
-    if (!query &&
+    bool reset = (0 == strcmp(p_line, AP_CONFIG_RESET_COMMAND));
+    if (!query && !reset &&
         0 != strncmp(p_line, AP_CONFIG_COMMAND_PREFIX "=", sizeof(AP_CONFIG_COMMAND_PREFIX))) {
         return false;
     }
@@ -156,6 +170,8 @@ bool ap_config_handle_command(const char *p_line, ap_config_reply_fn pf_reply) {
                 status = ESP_ERR_INVALID_SIZE;
             }
         }
+    } else if (reset) {
+        status = reset_user_settings();
     } else if (parse_set_command(p_line, &config)) {
         status = save_config(&config);
     } else {

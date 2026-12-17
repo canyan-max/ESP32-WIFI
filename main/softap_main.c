@@ -9,6 +9,7 @@
 
 /* includes -------------------------------------------------------------------------------------*/
 #include <errno.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,6 +33,7 @@
 #define SOFTAP_START_POLL_MS (20U)
 #define SOFTAP_START_TIMEOUT_MS (2000U)
 #define TCP_BRIDGE_PORT (8080U)
+#define TCP_LOG_PORT (8081U)
 
 /* typedef --------------------------------------------------------------------------------------*/
 
@@ -104,75 +106,42 @@ static esp_err_t start_softap(const ap_config_t *p_config, esp_netif_ip_info_t *
     return ESP_ERR_TIMEOUT;
 }
 
-static void run_tcp_bridge(uint32_t ap_address) {
+static int open_tcp_listener(uint32_t ap_address, uint16_t port) {
     struct sockaddr_in server_address = {
         .sin_family      = AF_INET,
-        .sin_port        = htons(TCP_BRIDGE_PORT),
+        .sin_port        = htons(port),
         .sin_addr.s_addr = ap_address,
     };
     int server_socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (server_socket < 0) {
-        ESP_LOGE(p_tag, "TCP socket creation failed, errno=%d", errno);
-        report_error("TCP_SOCKET", ESP_FAIL);
-        return;
+        ESP_LOGE(p_tag, "TCP socket creation failed for port %u, errno=%d", port, errno);
+        return -1;
     }
 
-    if (bind(server_socket, (const struct sockaddr *)&server_address, sizeof(server_address)) < 0 ||
+    if (fcntl(server_socket, F_SETFL, O_NONBLOCK) < 0 ||
+        bind(server_socket, (const struct sockaddr *)&server_address, sizeof(server_address)) < 0 ||
         listen(server_socket, 1) < 0) {
-        ESP_LOGE(p_tag, "Could not listen on TCP port %u, errno=%d", TCP_BRIDGE_PORT, errno);
+        ESP_LOGE(p_tag, "Could not listen on TCP port %u, errno=%d", port, errno);
         close(server_socket);
+        return -1;
+    }
+    ESP_LOGI(p_tag, "UART bridge listening on TCP port %u", port);
+    return server_socket;
+}
+
+static void run_tcp_bridge(uint32_t ap_address) {
+    int business_listener = open_tcp_listener(ap_address, TCP_BRIDGE_PORT);
+    if (business_listener < 0) {
         report_error("TCP_LISTEN", ESP_FAIL);
         return;
     }
 
-    ESP_LOGI(p_tag, "UART bridge listening on TCP port %u", TCP_BRIDGE_PORT);
+    int log_listener = open_tcp_listener(ap_address, TCP_LOG_PORT);
     ESP_ERROR_CHECK_WITHOUT_ABORT(uart_bridge_notify("+ESP:READY\r\n"));
-    for (;;) {
-        fd_set pending;
-        FD_ZERO(&pending);
-        FD_SET(server_socket, &pending);
-        struct timeval timeout = {0};
-        int            ready   = select(server_socket + 1, &pending, NULL, NULL, &timeout);
-        if (ready < 0) {
-            ESP_LOGE(p_tag, "TCP listener poll failed, errno=%d", errno);
-            report_error("TCP_ACCEPT", ESP_FAIL);
-            break;
-        }
-        if (0 == ready) {
-            uart_bridge_poll_commands();
-            continue;
-        }
-
-        int client_socket = accept(server_socket, NULL, NULL);
-        if (client_socket < 0) {
-            ESP_LOGE(p_tag, "TCP accept failed, errno=%d", errno);
-            report_error("TCP_ACCEPT", ESP_FAIL);
-            break;
-        }
-
-        /* Release the single client slot if a phone leaves Wi-Fi without closing TCP. */
-        const int keepalive        = 1;
-        const int idle_seconds     = 5;
-        const int interval_seconds = 3;
-        const int probe_count      = 3;
-        if (setsockopt(client_socket, SOL_SOCKET, SO_KEEPALIVE, &keepalive, sizeof(keepalive)) <
-                0 ||
-            setsockopt(client_socket, IPPROTO_TCP, TCP_KEEPIDLE, &idle_seconds,
-                       sizeof(idle_seconds)) < 0 ||
-            setsockopt(client_socket, IPPROTO_TCP, TCP_KEEPINTVL, &interval_seconds,
-                       sizeof(interval_seconds)) < 0 ||
-            setsockopt(client_socket, IPPROTO_TCP, TCP_KEEPCNT, &probe_count, sizeof(probe_count)) <
-                0) {
-            ESP_LOGW(p_tag, "Could not configure TCP keepalive, errno=%d", errno);
-        }
-
-        ESP_LOGI(p_tag, "TCP client connected");
-        uart_bridge_run(client_socket);
-        close(client_socket);
-        ESP_LOGI(p_tag, "TCP client disconnected");
+    if (log_listener < 0) {
+        report_error("LOG_LISTEN", ESP_FAIL);
     }
-
-    close(server_socket);
+    uart_bridge_run(business_listener, log_listener);
 }
 
 static void start_network(void) {

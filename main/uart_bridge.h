@@ -1,7 +1,7 @@
 /**
  **************************************************************************************************
  *@file               :   uart_bridge.h
- *@brief              :   Set up UART1 and forward raw data between UART1 and TCP.
+ *@brief              :   Set up UART1 and serve TCP business and log clients.
  *@version            :   V1.0
  *@note               :   1 tab == 4 spaces!
  **************************************************************************************************
@@ -31,8 +31,8 @@ esp_err_t uart_bridge_start(void);
 esp_err_t uart_bridge_notify(const char *p_message);
 void      uart_bridge_poll_commands(void);
 
-/* Run until the TCP client disconnects or forwarding fails. The caller owns the socket. */
-void uart_bridge_run(int client_socket);
+/* Service both nonblocking listeners. The log listener may be disabled with -1. */
+void uart_bridge_run(int business_listener, int log_listener);
 
 #ifdef __cplusplus
 }
