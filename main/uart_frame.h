@@ -21,7 +21,7 @@ extern "C" {
 #endif // end of __cplusplus
 /* define ---------------------------------------------------------------------------------------*/
 
-#define UART_FRAME_MAX_PAYLOAD (240U)
+#define UART_FRAME_MAX_PAYLOAD (528U) /* Fits one complete AT32 file DATA frame. */
 #define UART_FRAME_HEADER_SIZE (5U)
 #define UART_FRAME_CRC_SIZE (2U)
 #define UART_FRAME_MAX_SIZE (UART_FRAME_HEADER_SIZE + UART_FRAME_MAX_PAYLOAD + UART_FRAME_CRC_SIZE)

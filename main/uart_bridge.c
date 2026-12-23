@@ -27,7 +27,7 @@
 #define BRIDGE_UART_PORT UART_NUM_1
 #define BRIDGE_UART_RX_PIN (6)
 #define BRIDGE_UART_TX_PIN (7)
-#define BRIDGE_UART_BAUD_RATE (115200)
+#define BRIDGE_UART_BAUD_RATE (1000000U) // 230400
 #define BRIDGE_UART_RX_RING_SIZE (4096)
 #define BRIDGE_UART_TX_RING_SIZE (1024)
 #define BRIDGE_BUFFER_SIZE (256U)
@@ -61,14 +61,15 @@ static bridge_clients_t  s_clients = {.business_socket = BRIDGE_NO_CLIENT,
 /* private functions ----------------------------------------------------------------------------*/
 
 static esp_err_t send_uart_frame(uint8_t type, const uint8_t *p_payload, size_t size) {
-    uint8_t frame[UART_FRAME_MAX_SIZE] = {0};
-    size_t  frame_size = uart_frame_encode(type, p_payload, size, frame, sizeof(frame));
+    /* Only the application task sends frames; keep the large buffer off its stack. */
+    static uint8_t s_frame[UART_FRAME_MAX_SIZE];
+    size_t         frame_size = uart_frame_encode(type, p_payload, size, s_frame, sizeof(s_frame));
     if (0U == frame_size) {
         return ESP_ERR_INVALID_ARG;
     }
 
     /* The application task owns UART TX, and each write queues one complete frame. */
-    int written = uart_write_bytes(BRIDGE_UART_PORT, frame, frame_size);
+    int written = uart_write_bytes(BRIDGE_UART_PORT, s_frame, frame_size);
     return written >= 0 && (size_t)written == frame_size ? ESP_OK : ESP_FAIL;
 }
 
@@ -167,9 +168,17 @@ static bool receive_uart_frame(
 }
 
 static int read_uart(bridge_clients_t *p_clients, size_t limit, TickType_t timeout) {
-    uint8_t input[BRIDGE_BUFFER_SIZE] = {0};
-    size_t  capacity                  = limit < sizeof(input) ? limit : sizeof(input);
-    int     read_size                 = uart_read_bytes(BRIDGE_UART_PORT, input, capacity, timeout);
+    uint8_t      input[BRIDGE_BUFFER_SIZE] = {0};
+    const size_t capacity                  = limit < sizeof(input) ? limit : sizeof(input);
+
+    /* Wait for at most one byte, then drain without delaying a complete short frame. */
+    const size_t first_read = (0U == timeout || 0U == capacity) ? capacity : 1U;
+    int          read_size  = uart_read_bytes(BRIDGE_UART_PORT, input, first_read, timeout);
+    if (0U != timeout && read_size > 0 && (size_t)read_size < capacity) {
+        const size_t used = (size_t)read_size;
+        const int    more = uart_read_bytes(BRIDGE_UART_PORT, &input[used], capacity - used, 0U);
+        read_size         = (more < 0) ? more : read_size + more;
+    }
     if (read_size < 0) {
         ESP_LOGE(p_tag, "UART1 read failed");
         return read_size;
@@ -285,8 +294,8 @@ static void poll_business(bridge_clients_t *p_clients) {
     }
 
     /* One TCP read fits one frame. Repeated reads preserve the original byte stream. */
-    uint8_t buffer[UART_FRAME_MAX_PAYLOAD] = {0};
-    ssize_t size = recv(p_clients->business_socket, buffer, sizeof(buffer), MSG_DONTWAIT);
+    static uint8_t s_buffer[UART_FRAME_MAX_PAYLOAD]; /* Owned by the bridge task. */
+    ssize_t size = recv(p_clients->business_socket, s_buffer, sizeof(s_buffer), MSG_DONTWAIT);
     if (size < 0 && would_block()) {
         return;
     }
@@ -294,7 +303,7 @@ static void poll_business(bridge_clients_t *p_clients) {
         close_business(p_clients);
         return;
     }
-    esp_err_t status = send_uart_frame(UART_FRAME_TYPE_BUSINESS, buffer, (size_t)size);
+    esp_err_t status = send_uart_frame(UART_FRAME_TYPE_BUSINESS, s_buffer, (size_t)size);
     if (ESP_OK != status) {
         ESP_ERROR_CHECK_WITHOUT_ABORT(status);
         close_business(p_clients);

@@ -18,7 +18,7 @@
 | ESP32-C3 串口 | 接线 | 用途 |
 | --- | --- | --- |
 | UART0 | 模组 11 脚 RXD（GPIO20），12 脚 TXD（GPIO21） | 沿用原厂下载口接线与 ESP-IDF 标准控制台配置。用于烧录及查看 ESP32 应用和二级 Bootloader 的 `INFO` 日志，日志波特率为 `115200`。 |
-| UART1 | GPIO6 RX 接 AT32 UART5 的 PE10 TX，GPIO7 TX 接 AT32 UART5 的 PE11 RX，两端共地 | `115200 8N1`，承载 TCP 双向透传、热点 AT 配置和 ESP 状态通知。 |
+| UART1 | GPIO6 RX 接 AT32 UART5 的 PE10 TX，GPIO7 TX 接 AT32 UART5 的 PE11 RX，两端共地 | `1000000 8N1`，承载 TCP 双向透传、热点 AT 配置和 ESP 状态通知。 |
 
 后续新增的 MCU 通信功能都放在 UART1。AT32 和外接串口工具都通过 GPIO6/GPIO7 测试 AT 指令。烧录时按实际接线选择 Windows COM 口，COM 编号由 Windows 分配。
 
@@ -54,7 +54,7 @@ idf.py -p COMx -b 115200 flash monitor
 ## AT32 业务联调参考
 
 - AT32 工程根目录：`D:\program_CC\20_VOICE_CHECKPOINT\01_Prg\App\voice_checkpointe_app`。改这边前先读 `AGENTS.md` 和相关层目录规则；工作区已有改动，保留现状。
-- AT32 当前 UART5：`PE10 = TX`、`PE11 = RX`，`115200 8N1`，无硬件流控，见 `project/src/wk_usart.c` 的 `wk_uart5_init()`。连接时按实际原理图确认 ESP 的 RX/TX 对端、共地和电平。**AT32 的 PE10/PE11 不是 ESP 端 GPIO 编号。**
+- AT32 UART5 的 TX 为 `PE10`、RX 为 `PE11`。联调新版 ESP 固件时，在 `project/src/wk_usart.c` 的 `wk_uart5_init()` 中确认配置为 `1000000 8N1`，无硬件流控。连接时按实际原理图确认 ESP 的 RX/TX 对端、共地和电平。
 - `PE12` 是 `EXOUT_EN3_PE12_PIN`，板级绑定为 `BOARD_GPIO_WIFI_POWER_EN_PIN`；当前工作区的 `project/src/wk_gpio.c` 在初始化时把它置高。这是 AT32 代码状态，不代表已经实测该脚或模块电源。
 - `project/src/log_uart_port.c` 目前持有 UART5 的日志输出和中断。接业务前先统一 UART5 发送出口，保留 `plat_log_*` 的调用方式，避免 Logger 和业务各自往 UART 写裸字节。细节见 `.agents/logging.md`。
 - 现有卡口协议已有共用入口，RS485 从机与 4G 已板测，ESP 侧卡口协议待联调。可从 `02_Service/comm_protocol_service.*`、`06_Component/Protocol/proto_rx.*` 和 `99_Doc/卡口多串口接入.md` 查实现。ESP 到 MCU 的串口封装应在通讯入口剥掉，里面的业务数据交给现有协议层。

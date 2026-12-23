@@ -12,12 +12,13 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_check.h"
+#include "esp_mac.h"
 #include "esp_system.h"
 #include "nvs.h"
 #include "ap_config.h"
 /* define ---------------------------------------------------------------------------------------*/
 
-#define AP_DEFAULT_SSID "VoiceBox-Wifi"
+#define AP_DEFAULT_SSID_PREFIX "VoiceBox"
 #define AP_DEFAULT_PASSWORD "123456789"
 #define AP_USER_SETTINGS_NAMESPACE "hotspot" /* Keep existing NVS data compatible. */
 #define AP_NVS_KEY "config_v1"
@@ -140,7 +141,18 @@ esp_err_t ap_config_load(ap_config_t *p_config) {
     }
 
     if (ESP_ERR_NVS_NOT_FOUND == status) {
-        *p_config = (ap_config_t){.ssid = AP_DEFAULT_SSID, .password = AP_DEFAULT_PASSWORD};
+        uint8_t mac[6U] = {0};
+        status          = esp_efuse_mac_get_default(mac);
+        if (ESP_OK != status) {
+            return status;
+        }
+
+        *p_config  = (ap_config_t){.password = AP_DEFAULT_PASSWORD};
+        int length = snprintf(p_config->ssid, sizeof(p_config->ssid),
+                              AP_DEFAULT_SSID_PREFIX "-%02X%02X%02X%02X%02X%02X", MAC2STR(mac));
+        if (0 > length || (size_t)length >= sizeof(p_config->ssid)) {
+            return ESP_ERR_INVALID_SIZE;
+        }
         return ESP_OK;
     }
     return status;
