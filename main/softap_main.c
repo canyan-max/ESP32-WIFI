@@ -25,6 +25,7 @@
 #include "lwip/sockets.h"
 #include "nvs_flash.h"
 #include "ap_config.h"
+#include "ota_web.h"
 #include "uart_bridge.h"
 /* define   -------------------------------------------------------------------------------------*/
 
@@ -136,7 +137,13 @@ static void run_tcp_bridge(uint32_t ap_address) {
         return;
     }
 
-    int log_listener = open_tcp_listener(ap_address, TCP_LOG_PORT);
+    int       log_listener = open_tcp_listener(ap_address, TCP_LOG_PORT);
+    esp_err_t ota_status   = ota_web_start();
+    if (ESP_OK != ota_status) {
+        ESP_LOGE(p_tag, "Cannot start OTA server: %s", esp_err_to_name(ota_status));
+    }
+    ota_web_finish_startup(ESP_OK == ota_status);
+
     ESP_ERROR_CHECK_WITHOUT_ABORT(uart_bridge_notify("+ESP:READY\r\n"));
     if (log_listener < 0) {
         report_error("LOG_LISTEN", ESP_FAIL);
@@ -175,10 +182,12 @@ void app_main(void) {
     esp_err_t status = uart_bridge_start();
     if (ESP_OK != status) {
         ESP_LOGE(p_tag, "Cannot start UART1: %s", esp_err_to_name(status));
+        ota_web_finish_startup(false);
         return;
     }
 
     start_network();
+    ota_web_finish_startup(false);
     /* Keep configuration available on UART1 if the network cannot start. */
     for (;;) {
         uart_bridge_poll_commands();

@@ -29,6 +29,7 @@ ESP32 的 UART1（GPIO6 RX、GPIO7 TX）为 `1000000 8N1`。AT32 UART5 和外接
 
 | 指令 | 用途 | 成功应答 |
 | --- | --- | --- |
+| `AT+VER?` | 查询 ESP 当前运行的固件版本 | 单帧 `+VER:V1.1\r\nOK\r\n`，版本以实际运行固件为准 |
 | `AT+APCFG?` | 查询当前热点名和完整密码 | `+APCFG:"热点名","完整密码"`，下一行 `OK` |
 | `AT+APCFG="VoiceBox","MyPass2026"` | 将热点名和密码保存到 NVS | `OK`，随后 ESP 重启并启用新配置 |
 | `AT+RESET` | 恢复 ESP 出厂配置 | `OK`，随后 ESP 重启并启用默认配置 |

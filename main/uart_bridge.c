@@ -10,9 +10,11 @@
 /* includes -------------------------------------------------------------------------------------*/
 #include <errno.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 #include "driver/uart.h"
+#include "esp_app_desc.h"
 #include "esp_check.h"
 #include "esp_err.h"
 #include "esp_log.h"
@@ -87,6 +89,16 @@ static void handle_control(const uint8_t *p_payload, size_t size) {
     if (0U != size && size < sizeof(command) && NULL == memchr(p_payload, '\0', size) &&
         NULL == memchr(p_payload, '\r', size) && NULL == memchr(p_payload, '\n', size)) {
         memcpy(command, p_payload, size);
+        if (0 == strcmp(command, "AT+VER?")) {
+            char response[sizeof("+VER:\r\nOK\r\n") + sizeof(esp_app_get_description()->version)] =
+                {0};
+            int length = snprintf(response, sizeof(response), "+VER:%s\r\nOK\r\n",
+                                  esp_app_get_description()->version);
+            if (length > 0 && (size_t)length < sizeof(response)) {
+                ESP_ERROR_CHECK_WITHOUT_ABORT(reply_to_mcu(response));
+                return;
+            }
+        }
         if (ap_config_handle_command(command, reply_to_mcu)) {
             return;
         }
